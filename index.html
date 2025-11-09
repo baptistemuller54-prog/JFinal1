@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Kana & Kanji Trainer</title>
+<style>
+:root{
+  --bg:#f5f5f5; --card:#fff; --text:#111; --muted:#666; --accent:#0b79d0;
+  --btn-bg:#0b79d0; --btn-color:#fff;
+}
+[data-theme="dark"]{
+  --bg:#0f1113; --card:#111216; --text:#e6eef6; --muted:#9aa7b2; --accent:#1ea7ff; --btn-bg:#2b2f35; --btn-color:#fff;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,'Noto Sans JP',sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;align-items:center;padding-bottom:40px}
+.header{width:100%;max-width:980px;display:flex;justify-content:space-between;align-items:center;padding:10px 14px}
+.sections{display:flex;gap:8px;flex-wrap:wrap}
+.sections button{padding:8px 12px;border-radius:10px;border:1px solid rgba(0,0,0,0.06);background:var(--card);cursor:pointer;font-weight:700}
+.mode-toggle{padding:8px 12px;border-radius:10px;border:none;background:var(--btn-bg);color:var(--btn-color);cursor:pointer}
+.container{width:100%;max-width:420px;padding:12px}
+.mode-bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:10px}
+.mode-bar button{padding:8px 12px;border-radius:10px;border:none;background:var(--btn-bg);color:var(--btn-color);cursor:pointer;font-weight:700}
+.card{background:var(--card);border-radius:12px;padding:10px;box-shadow:0 6px 18px rgba(0,0,0,0.04);margin:8px 0;text-align:center}
+.glyph{font-size:110px;margin:6px 0}
+.romaji{font-size:20px;color:var(--muted);margin-bottom:8px}
+.canvas{display:flex;flex-direction:column;align-items:center}
+canvas{border-radius:12px;border:1px solid rgba(0,0,0,0.08);background:var(--card);touch-action:none}
+.controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.small{padding:8px 10px;border-radius:10px;border:none;background:var(--btn-bg);color:var(--btn-color);cursor:pointer;font-weight:700}
+.hidden{display:none}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.card-btn{background:var(--card);border:1px solid rgba(0,0,0,0.06);border-radius:8px;padding:10px;font-weight:700;cursor:pointer}
+.progress{width:100%;height:10px;background:rgba(0,0,0,0.06);border-radius:8px;overflow:hidden;margin-top:8px}
+.progress-bar{height:100%;background:linear-gradient(90deg,#4caf50,#2e7d32);width:0%}
+.statline{margin-top:8px;color:var(--muted);font-size:14px;text-align:center}
+@media (max-width:420px){ .glyph{font-size:86px} }
+</style>
+</head>
+<body data-theme="light">
+<div class="header card" style="max-width:420px;">
+  <div style="display:flex;flex-direction:column">
+    <div style="font-weight:800">Kana & Kanji Trainer</div>
+    <div style="font-size:12px;color:var(--muted)">Hiragana • Katakana • Kanji — tout-en-un</div>
+  </div>
+  <div class="sections">
+    <button id="btn-hir">Hiragana</button>
+    <button id="btn-kat">Katakana</button>
+    <button id="btn-kan">Kanji</button>
+  </div>
+  <button id="toggleTheme" class="mode-toggle">🌗</button>
+</div>
+
+<div class="container">
+  <div class="mode-bar card" id="modeBar">
+    <button data-mode="write">✏️ Écriture</button>
+    <button data-mode="quiz">❓ Quiz</button>
+    <button data-mode="memory">🧠 Memory</button>
+    <button data-mode="sequence">🔁 Enchaînement</button>
+    <button data-mode="speed">⚡ Mode rapide</button>
+    <button data-mode="audio">🔊 Audio</button>
+  </div>
+
+  <div id="mainArea" class="card">
+    <!-- Display top -->
+    <div id="displayTop">
+      <div class="glyph" id="displayGlyph">あ</div>
+      <div class="romaji" id="displayRomaji">a</div>
+    </div>
+    <!-- Write -->
+    <div id="writeArea" class="canvas">
+      <canvas id="drawCanvas" width="300" height="300"></canvas>
+      <div class="controls">
+        <button id="clearBtn" class="small">Effacer</button>
+        <button id="nextBtn" class="small">Suivant</button>
+        <button id="speakBtn" class="small">🔊 Écouter</button>
+      </div>
+    </div>
+
+    <!-- Quiz -->
+    <div id="quizArea" class="hidden">
+      <div class="glyph" id="quizGlyph">あ</div>
+      <div id="quizOptions" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center"></div>
+      <div class="statline" id="quizStat">0 / 0</div>
+    </div>
+
+    <!-- Memory -->
+    <div id="memoryArea" class="hidden">
+      <div style="display:flex;gap:8px;align-items:center;justify-content:center">
+        <label>Palier :</label>
+        <select id="memoryLevel"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="46">46</option></select>
+        <button id="startMemory" class="small">Démarrer</button>
+        <button id="resetMemory" class="small">Réinitialiser</button>
+      </div>
+      <div class="progress"><div class="progress-bar" id="memoryBar"></div></div>
+      <div id="memoryGrid" class="grid"></div>
+      <div class="statline" id="memoryStat"></div>
+    </div>
+<script>
+/* ------------------ WRITE CANVAS LOGIC ------------------ */
+const canvas=document.getElementById("drawCanvas");
+const ctx=canvas.getContext("2d");
+ctx.lineWidth=4;
+ctx.lineCap="round";
+ctx.strokeStyle="#111";
+
+let drawing=false;
+canvas.addEventListener("pointerdown",e=>{
+  drawing=true;
+  ctx.beginPath();
+  ctx.moveTo(e.offsetX,e.offsetY);
+});
+canvas.addEventListener("pointermove",e=>{
+  if(drawing){
+    ctx.lineTo(e.offsetX,e.offsetY);
+    ctx.stroke();
+  }
+});
+canvas.addEventListener("pointerup",()=>{drawing=false; ctx.closePath();});
+
+document.getElementById("clearBtn").onclick=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);}
+
+let currentItem=null;
+function getRandomItem(data){
+  return data[Math.floor(Math.random()*data.length)];
+}
+
+const displayGlyph=document.getElementById("displayGlyph");
+const displayRomaji=document.getElementById("displayRomaji");
+document.getElementById("nextBtn").onclick=()=>{
+  const data=currentSection==="hiragana"?HIRAGANA:currentSection==="katakana"?KATAKANA:KANJI;
+  currentItem=getRandomItem(data);
+  displayGlyph.textContent=currentItem[0];
+  displayRomaji.textContent=currentItem[1]||"";
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+}
+document.getElementById("speakBtn").onclick=()=>{
+  if(!currentItem) return;
+  let utter=new SpeechSynthesisUtterance(currentItem[1]||currentItem[0]);
+  utter.lang="ja-JP";
+  speechSynthesis.speak(utter);
+}
+</script>
+<script>
+/* ------------------ DATA ---------------- */
+const HIRAGANA = [["あ","a"],["い","i"],["う","u"],["え","e"],["お","o"],["か","ka"],["き","ki"],["く","ku"],["け","ke"],["こ","ko"],["さ","sa"],["し","shi"],["す","su"],["せ","se"],["そ","so"],["た","ta"],["ち","chi"],["つ","tsu"],["て","te"],["と","to"],["な","na"],["に","ni"],["ぬ","nu"],["ね","ne"],["の","no"],["は","ha"],["ひ","hi"],["ふ","fu"],["へ","he"],["ほ","ho"],["ま","ma"],["み","mi"],["む","mu"],["め","me"],["も","mo"],["や","ya"],["ゆ","yu"],["よ","yo"],["ら","ra"],["り","ri"],["る","ru"],["れ","re"],["ろ","ro"],["わ","wa"],["を","wo"],["ん","n"],["が","ga"],["ぎ","gi"],["ぐ","gu"],["げ","ge"],["ご","go"],["ざ","za"],["じ","ji"],["ず","zu"],["ぜ","ze"],["ぞ","zo"],["だ","da"],["ぢ","ji"],["づ","zu"],["で","de"],["ど","do"],["ば","ba"],["び","bi"],["ぶ","bu"],["べ","be"],["ぼ","bo"],["ぱ","pa"],["ぴ","pi"],["ぷ","pu"],["ぺ","pe"],["ぽ","po"]];
+
+const KATAKANA = [["ア","a"],["イ","i"],["ウ","u"],["エ","e"],["オ","o"],["カ","ka"],["キ","ki"],["ク","ku"],["ケ","ke"],["コ","ko"],["サ","sa"],["シ","shi"],["ス","su"],["セ","se"],["ソ","so"],["タ","ta"],["チ","chi"],["ツ","tsu"],["テ","te"],["ト","to"],["ナ","na"],["ニ","ni"],["ヌ","nu"],["ネ","ne"],["ノ","no"],["ハ","ha"],["ヒ","hi"],["フ","fu"],["ヘ","he"],["ホ","ho"],["マ","ma"],["ミ","mi"],["ム","mu"],["メ","me"],["モ","mo"],["ヤ","ya"],["ユ","yu"],["ヨ","yo"],["ラ","ra"],["リ","ri"],["ル","ru"],["レ","re"],["ロ","ro"],["ワ","wa"],["ヲ","wo"],["ン","n"],["ガ","ga"],["ギ","gi"],["グ","gu"],["ゲ","ge"],["ゴ","go"],["ザ","za"],["ジ","ji"],["ズ","zu"],["ゼ","ze"],["ゾ","zo"],["ダ","da"],["ヂ","ji"],["ヅ","zu"],["デ","de"],["ド","do"],["バ","ba"],["ビ","bi"],["ブ","bu"],["ベ","be"],["ボ","bo"],["パ","pa"],["ピ","pi"],["プ","pu"],["ペ","pe"],["ポ","po"]];
+
+let stats={quiz:{asked:0,correct:0},memory:{matched:0,totalPairs:0}};
+
+/* ------------------ QUIZ ------------------ */
+const quizGlyph=document.getElementById("quizGlyph");
+const quizOptions=document.getElementById("quizOptions");
+const quizStat=document.getElementById("quizStat");
+
+function getData(){
+  if(currentSection==="hiragana") return HIRAGANA;
+  if(currentSection==="katakana") return KATAKANA;
+  return [];
+}
+
+function getRandomItem(){
+  const data=getData();
+  return data[Math.floor(Math.random()*data.length)];
+}
+
+function nextQuiz(){
+  currentItem=getRandomItem();
+  quizGlyph.textContent=currentItem[0];
+  let options=[currentItem[1]];
+  while(options.length<2){
+    let r=getRandomItem()[1];
+    if(!options.includes(r)) options.push(r);
+  }
+  options.sort(()=>Math.random()-0.5);
+  quizOptions.innerHTML="";
+  options.forEach(o=>{
+    const btn=document.createElement("button");
+    btn.className="card-btn";
+    btn.textContent=o;
+    btn.onclick=()=>checkQuiz(o);
+    quizOptions.appendChild(btn);
+  });
+  quizStat.textContent=`${stats.quiz.correct} / ${stats.quiz.asked}`;
+}
+
+function checkQuiz(sel){
+  stats.quiz.asked++;
+  if(sel===currentItem[1]){
+    stats.quiz.correct++;
+    alert("✅ Correct !");
+  } else {
+    alert(`❌ Faux ! Réponse correcte : ${currentItem[1]}`);
+  }
+  nextQuiz();
+}
+
+/* ------------------ MEMORY ------------------ */
+let memoryItems=[],memoryGrid=[],matchedPairs=0,firstFlip=null;
+document.getElementById("startMemory").onclick=startMemory;
+document.getElementById("resetMemory").onclick=()=>{
+  memoryGrid=[]; document.getElementById("memoryGrid").innerHTML=""; matchedPairs=0; document.getElementById("memoryBar").style.width="0%";
+};
+
+function startMemory(){
+  const lvl=parseInt(document.getElementById("memoryLevel").value);
+  const data=getData().slice(0,lvl);
+  memoryItems=[];
+  data.forEach(d=>{
+    memoryItems.push({val:d[0],romaji:d[1]});
+    memoryItems.push({val:d[1],romaji:d[1]});
+  });
+  memoryItems.sort(()=>Math.random()-0.5);
+  const grid=document.getElementById("memoryGrid"); grid.innerHTML="";
+  memoryItems.forEach((item,i)=>{
+    const btn=document.createElement("button");
+    btn.className="card-btn";
+    btn.textContent="?";
+    btn.dataset.index=i;
+    btn.onclick=()=>flipCard(i);
+    grid.appendChild(btn);
+    memoryGrid.push({btn,item,flipped:false,matched:false});
+  });
+  matchedPairs=0;
+  document.getElementById("memoryBar").style.width="0%";
+}
+
+function flipCard(i){
+  const cell=memoryGrid[i];
+  if(cell.flipped || cell.matched) return;
+  cell.btn.textContent=cell.item.val;
+  cell.flipped=true;
+  if(!firstFlip){
+    firstFlip=cell;
+  } else {
+    if(firstFlip.item.romaji===cell.item.romaji && firstFlip!==cell){
+      firstFlip.matched=true;
+      cell.matched=true;
+      matchedPairs++;
+      document.getElementById("memoryBar").style.width=`${(matchedPairs/memoryItems.length*2)*100}%`;
+    } else {
+      setTimeout(()=>{
+        firstFlip.btn.textContent="?";
+        cell.btn.textContent="?";
+        firstFlip.flipped=false;
+        cell.flipped=false;
+      },600);
+    }
+    firstFlip=null;
+  }
+}
+</script>
+<script>
+/* ------------------ SEQUENCE ------------------ */
+let seqIndex=0;
+const EXAMPLES={"さ":"さくら (sakura)","き":"きつね (kitsune)","あ":"あめ (ame)","か":"かめ (kame)","は":"はな (hana)"}; // ajouter plus d'exemples si besoin
+function showSeq(){
+  const data=getData();
+  if(seqIndex<0) seqIndex=data.length-1;
+  if(seqIndex>=data.length) seqIndex=0;
+  const item=data[seqIndex];
+  document.getElementById("seqGlyph").textContent=item[0];
+  document.getElementById("seqRomaji").textContent=item[1]||"";
+  document.getElementById("seqExample").textContent=EXAMPLES[item[0]]||"";
+}
+document.getElementById("seqNext").onclick=()=>{seqIndex++; showSeq();}
+document.getElementById("seqPrev").onclick=()=>{seqIndex--; showSeq();}
+document.getElementById("seqSpeak").onclick=()=>{
+  const item=getData()[seqIndex];
+  let u=new SpeechSynthesisUtterance(item[1]||item[0]);
+  u.lang="ja-JP";
+  speechSynthesis.speak(u);
+}
+
+/* ------------------ SPEED ------------------ */
+let speedItem=null;
+function nextSpeed(){
+  const data=getData();
+  speedItem=getRandomItem();
+  document.getElementById("speedGlyph").textContent=speedItem[0];
+  document.getElementById("speedInput").value="";
+  document.getElementById("speedStat").textContent=`${stats.speed.correct} / ${stats.speed.asked}`;
+}
+document.getElementById("speedCheck").onclick=()=>{
+  stats.speed.asked++;
+  const val=document.getElementById("speedInput").value.trim().toLowerCase();
+  if(val===speedItem[1]){
+    stats.speed.correct++;
+    alert("✅ Correct !");
+  } else {
+    alert(`❌ Faux ! Réponse correcte : ${speedItem[1]}`);
+  }
+  localStorage.setItem("kana_stats_v2",JSON.stringify(stats));
+  nextSpeed();
+}
+document.getElementById("speedSkip").onclick=nextSpeed;
+
+/* ------------------ MODE SWITCH ------------------ */
+let currentSection="hiragana";
+let currentMode="write";
+
+document.querySelectorAll(".mode-bar button").forEach(btn=>{
+  btn.onclick=()=>openMode(btn.dataset.mode);
+});
+function openMode(mode){
+  currentMode=mode;
+  ["writeArea","quizArea","memoryArea","sequenceArea","speedArea"].forEach(id=>document.getElementById(id).classList.add("hidden"));
+  if(mode==="write") document.getElementById("writeArea").classList.remove("hidden");
+  if(mode==="quiz") { document.getElementById("quizArea").classList.remove("hidden"); nextQuiz(); }
+  if(mode==="memory") document.getElementById("memoryArea").classList.remove("hidden"); 
+  if(mode==="sequence") { document.getElementById("sequenceArea").classList.remove("hidden"); showSeq(); }
+  if(mode==="speed") { document.getElementById("speedArea").classList.remove("hidden"); nextSpeed(); }
+}
+
+document.getElementById("btn-hir").onclick=()=>{currentSection="hiragana"; openMode(currentMode);}
+document.getElementById("btn-kat").onclick=()=>{currentSection="katakana"; openMode(currentMode);}
+document.getElementById("btn-kan").onclick=()=>{currentSection="kanji"; openMode(currentMode);}
+
+/* ------------------ THEME ------------------ */
+const body=document.body;
+const savedTheme=localStorage.getItem("kana_theme")||"light";
+body.setAttribute("data-theme",savedTheme);
+document.getElementById("toggleTheme").onclick=()=>{
+  let newTheme=body.getAttribute("data-theme")==="light"?"dark":"light";
+  body.setAttribute("data-theme",newTheme);
+  localStorage.setItem("kana_theme",newTheme);
+}
+
+/* ------------------ INIT ------------------ */
+currentItem=getRandomItem();
+document.getElementById("displayGlyph").textContent=currentItem[0];
+document.getElementById("displayRomaji").textContent=currentItem[1]||"";
+</script>
+</body>
+</html>
